@@ -1,0 +1,41 @@
+{
+  "config": {
+    "endpoint": "http://127.0.0.1:8080/v1/chat/completions",
+    "fail_samples": 5,
+    "max_tokens": 64,
+    "mazes": 12,
+    "model": "qwen2.5-0.5b-instruct-q4_k_m",
+    "rounds": 3,
+    "seed": 1900,
+    "sizes": [
+      2,
+      3,
+      4,
+      5
+    ],
+    "temperature": 0.7,
+    "timeout": 120,
+    "wall_density": 0.3
+  },
+  "finished_utc": "2026-12-03T04:54:56.821369+00:00",
+  "provenance": {
+    "model": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "repo": "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+    "revision": "9217f5db79a29953eb74d5343926648285ec7e67",
+    "runtime_release": "b12939",
+    "runtime_sha256": "68a6b1fa1c3ed2ee6e0944fb2b377b6f751c6f6942d45d12ba186773332978be",
+    "runtime_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12939/llama-b12939-bin-win-cpu-x64.zip",
+    "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
+  },
+  "sha256": {
+    "attempts.jsonl": "5de254d77fe90d072d8c1684ed68b48753b3548c8889817cc6577e8d6dee06e6",
+    "fail_samples.jsonl": "128ce506f0aa5bbeaed76466dbf0efec6b4e2c374a7463b22f26e28dea1d07ad",
+    "pass.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stats.json": "4911cad0b1bd8da1c52b8c2c4247ecb479d4647c1441cf395efe5481f98fc519"
+  },
+  "source_sha256": {
+    "maze.py": "94e8261eefd58d9748c86ce14d6f488178dd8e131f59a27e29a0201b253d45e1",
+    "run_dataset.py": "ecfaf4ca7ca0bea55995568a52fc07eb96fb7ce2597b4505a13929c015cf8f31"
+  },
+  "started_utc": "2026-12-03T04:54:53.220913+00:00"
+}

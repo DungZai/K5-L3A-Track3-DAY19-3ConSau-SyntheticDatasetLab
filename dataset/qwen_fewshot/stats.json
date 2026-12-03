@@ -1,0 +1,16 @@
+{
+  "attempts": 36,
+  "error_count": 0,
+  "fail_count": 32,
+  "fail_reasons": {
+    "invalid_format": 9,
+    "out_of_bounds": 11,
+    "wall": 8,
+    "wrong_destination": 4
+  },
+  "model_responses": 36,
+  "pass_count": 4,
+  "pass_rate": 0.1111111111111111,
+  "unique_pass_mazes": 2,
+  "unique_pass_pairs": 2
+}
