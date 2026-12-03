@@ -1,0 +1,3 @@
+# Run artifacts and the verifier are hashed in dataset/*/manifest.json.
+# Keep dataset bytes exactly as committed (LF) so `run_dataset.py audit` works after a clone.
+dataset/** -text

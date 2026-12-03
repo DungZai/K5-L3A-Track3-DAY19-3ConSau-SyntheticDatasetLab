@@ -31,6 +31,13 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def digests(path):
+    """Hashes of the file as LF and as CRLF: git core.autocrlf may rewrite line endings on checkout."""
+    data = path.read_bytes()
+    lf = data.replace(b'\r\n', b'\n')
+    return {hashlib.sha256(v).hexdigest() for v in (data, lf, lf.replace(b'\n', b'\r\n'))}
+
+
 def derive(records, fail_limit):
     """Regrade raw outputs; never trust persisted verdicts for counts or exports."""
     passed, failed, errors = [], [], []
@@ -69,10 +76,10 @@ def derive(records, fail_limit):
 def audit(folder):
     manifest = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
     for name, expected in manifest['sha256'].items():
-        if digest(folder / name) != expected:
+        if expected not in digests(folder / name):
             raise ValueError(f'Artifact hash mismatch: {name}')
     for name, expected in manifest['source_sha256'].items():
-        if digest(ROOT / name) != expected:
+        if expected not in digests(ROOT / name):
             if name == 'maze.py':
                 raise ValueError(f'Verifier source hash mismatch: {name}')
             print(f'NOTE: {name} has changed since this run; rechecking using current code.')
