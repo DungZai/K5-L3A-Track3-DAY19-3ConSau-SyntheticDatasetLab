@@ -1,7 +1,7 @@
 # LAB 19 · Dataset tìm đường ngắn nhất trong mê cung
 
-Nhóm 3ConSau: **Dũng** (môi trường + verifier) · **Thắng** (model + sinh dữ liệu + số liệu) · **Khánh** (thử lừa verifier, README, rà soát).
-Đề bài gốc: [LAB.md](LAB.md) · cách chấm: [RUBRIC.md](RUBRIC.md).
+Nhóm 3ConSau: **Dũng** (môi trường + verifier) · **Thắng** và **Dương** (mỗi người một model, so sánh rồi chọn bản policy của Thắng) · **Khánh** (thử lừa verifier, README, rà soát).
+Đề bài gốc: [LAB.md](LAB.md) · cách chấm: [RUBRIC.md](RUBRIC.md) · phân công: [TEAM.md](TEAM.md).
 
 ## Bài toán và verifier
 
