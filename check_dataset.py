@@ -1,63 +1,85 @@
-"""Review the generated datasets for problems the verifier cannot see.
+"""Independently recount and review the dataset written by generate_dataset.py.
 
-Run:  python check_dataset.py
+Run:  python check_dataset.py [dataset_dir]      (default: dataset)
 
-Reads only dataset/*/attempts.jsonl (raw model outputs) and re-grades them with maze.verify_path.
-Reports per run:
-  - PASS count, and how many PASS rows are exact duplicates (same maze + same answer)
-  - PASS rows whose maze is identical to a few-shot example in the prompt (copied, not solved)
-  - "near misses": FAILs that would PASS after a lenient cleanup (strip / uppercase / keep only UDLR).
-    These show what the strict format rule costs; they are NOT added to the dataset.
+Never trusts stored verdicts: every row is re-graded with maze.verify_path and every grid is
+re-generated from its seed. Exit 1 if anything disagrees with summary.json.
+Also reports what the verifier cannot see: duplicates and overlap with training mazes.
 """
+from collections import Counter, defaultdict
 import json
-import re
 from pathlib import Path
+import sys
 
-from maze import verify_path
-
-ROOT = Path(__file__).resolve().parent
-
-
-def few_shot_mazes(messages):
-    """Mazes shown in the prompt as solved examples (every user turn except the last)."""
-    users = [m['content'] for m in messages if m['role'] == 'user']
-    return {tuple(u.split('\n')) for u in users[:-1]}
+from maze import generate_maze, verify_path
+from maze_policy import TRAIN_MAZES, TRAIN_SEED, TRAIN_SIZES, TRAIN_WALL_DENSITY
 
 
-def lenient(raw):
-    yield 'strip', raw.strip()
-    yield 'strip+upper', raw.strip().upper()
-    yield 'keep only UDLR', re.sub(r'[^UDLR]', '', raw.upper())
-
-
-def check(folder):
-    rows = [json.loads(line) for line in (folder / 'attempts.jsonl').read_text(encoding='utf-8').splitlines()]
-    ok = [r for r in rows if r['status'] == 'OK']
-    passed = [r for r in ok if verify_path(r['maze'], r['raw_output'])['verdict'] == 'PASS']
-    pairs = {(tuple(r['maze']), r['raw_output']) for r in passed}
-    copied = [r for r in passed if tuple(r['maze']) in few_shot_mazes(r['messages'])]
-    clean = [r for r in passed if r not in copied]
-    clean_pairs = {(tuple(r['maze']), r['raw_output']) for r in clean}
-    near = {}
-    for r in ok:
-        if r in passed:
-            continue
-        for name, cleaned in lenient(r['raw_output']):
-            if cleaned and verify_path(r['maze'], cleaned)['verdict'] == 'PASS':
-                near.setdefault(name, []).append(r['id'])
-                break
-    return dict(run=folder.name, attempts=len(rows), model_responses=len(ok), pass_count=len(passed),
-                unique_pass_pairs=len(pairs), pass_copied_from_few_shot=len(copied),
-                pass_not_copied=len(clean), unique_pass_not_copied=len(clean_pairs),
-                near_miss_by_cleanup={k: len(v) for k, v in near.items()},
-                copied_ids=[r['id'] for r in copied], near_miss_ids=near)
+def load(path):
+    return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines() if line.strip()]
 
 
 def main():
-    results = [check(f) for f in sorted((ROOT / 'dataset').iterdir()) if (f / 'attempts.jsonl').exists()]
-    for r in results:
-        print(json.dumps(r, indent=2))
-    return 0
+    folder = Path(sys.argv[1] if len(sys.argv) > 1 else 'dataset')
+    summary = json.loads((folder / 'summary.json').read_text(encoding='utf-8'))
+    passed, rejected = load(folder / 'passed.jsonl'), load(folder / 'rejected.jsonl')
+    problems = []
+
+    for name, rows, want in (('passed', passed, 'PASS'), ('rejected', rejected, 'FAIL')):
+        for row in rows:
+            tag = f"{name} seed={row['maze_seed']} trial={row['trial']}"
+            size = summary['sizes'][(row['maze_seed'] - summary['seed']) % len(summary['sizes'])]
+            if row['grid'] != generate_maze(size, seed=row['maze_seed'], wall_density=summary['wall_density']):
+                problems.append(f'{tag}: grid does not match its seed')
+            result = verify_path(row['grid'], row['response'])
+            if result['verdict'] != want:
+                problems.append(f"{tag}: re-graded {result['verdict']}, file says {want}")
+            if {k: row.get(k) for k in result} != result:
+                problems.append(f'{tag}: stored verifier fields differ from re-grade')
+
+    by_maze = defaultdict(set)
+    for row in passed + rejected:
+        by_maze[row['maze_seed']].add('PASS' if row in passed else 'FAIL')
+    # Duplicate PASS answers are counted in 'passed' but not exported (generate_dataset.py).
+    dropped = summary.get('duplicate_passes_dropped', 0)
+    all_passes = len(passed) + dropped
+    recount = {
+        'sampled': all_passes + len(rejected),
+        'passed': all_passes,
+        'passed_exported': len(passed),
+        'rejected': len(rejected),
+        'pass_rate': all_passes / (all_passes + len(rejected)),
+        'mazes_sampled': len(by_maze),
+        'mazes_with_both_verdicts': sum(len(v) == 2 for v in by_maze.values()),
+        'rejection_reasons': dict(sorted(Counter(r['reason'] for r in rejected).items())),
+    }
+    for key, value in recount.items():
+        if key == 'passed_exported' and key not in summary:
+            continue  # older summaries did not record it
+        if summary[key] != value:
+            problems.append(f'summary.{key} = {summary[key]!r}, recount = {value!r}')
+
+    train = {tuple(generate_maze(TRAIN_SIZES[i % len(TRAIN_SIZES)], seed=TRAIN_SEED + i,
+                                 wall_density=TRAIN_WALL_DENSITY)) for i in range(TRAIN_MAZES)}
+    eval_grids = {tuple(r['grid']) for r in passed + rejected}
+    expected_used = len(train - eval_grids)
+    if summary['training']['mazes_used'] != expected_used:
+        problems.append(f"summary.training.mazes_used = {summary['training']['mazes_used']}, expected {expected_used}")
+    pairs = Counter((tuple(r['grid']), r['response']) for r in passed)
+    review = {
+        'recount': recount,
+        'unique_pass_pairs': len(pairs),
+        'duplicate_pass_rows': sum(n - 1 for n in pairs.values()),
+        'mazes_with_at_least_one_pass': len({tuple(r['grid']) for r in passed}),
+        # train_policy skips these grids, so they never leak; a non-zero value only means fewer training mazes.
+        'eval_mazes_skipped_from_training': len(eval_grids & train),
+        'mazes_never_solved': sorted(s for s, v in by_maze.items() if v == {'FAIL'}),
+    }
+    if review['duplicate_pass_rows']:
+        problems.append(f"passed.jsonl has {review['duplicate_pass_rows']} duplicate (maze, answer) rows")
+    print(json.dumps(review, indent=2))
+    print('\n'.join(problems) if problems else 'CHECK PASS: every row re-graded, summary matches recount')
+    return 1 if problems else 0
 
 
 if __name__ == '__main__':

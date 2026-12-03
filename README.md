@@ -5,7 +5,7 @@ Nhóm 3ConSau: **Dũng** (môi trường + verifier) · **Thắng** (model + sin
 
 ## Bài toán và verifier
 
-Model nhận một mê cung N×N (N = 2–5, khoảng 30% là tường) và phải trả về **chỉ một chuỗi** `U/D/L/R` là đường ngắn nhất từ `S` tới `G`.
+Model nhận một mê cung N×N (khoảng 35% là tường) và phải trả về **chỉ một chuỗi** `U/D/L/R` là đường ngắn nhất từ `S` tới `G`.
 
 ```
 S.#
@@ -15,26 +15,31 @@ S.#
 
 [`maze.py`](maze.py) sinh mê cung theo seed (luôn giải được) và chấm đáp án. Verifier tính độ dài ngắn nhất bằng BFS rồi đi lại từng bước của đáp án. Chỉ trả `PASS` khi đáp án đúng định dạng, không ra ngoài lưới, không đâm tường, dừng đúng ở `G` và dài bằng đường ngắn nhất. Đường ngắn nhất nào cũng được chấp nhận. Lý do FAIL gồm: `invalid_format`, `out_of_bounds`, `wall`, `wrong_destination`, `not_shortest`.
 
-## Cách chạy (Windows, Python 3.12, chỉ dùng thư viện chuẩn, miễn phí, không cần API key)
+## Model
+
+[`maze_policy.py`](maze_policy.py) (`tabular_maze_policy_v1`) là một policy xác suất dạng bảng, **không phải LLM**, chạy trên máy, miễn phí. Mỗi bước nó nhìn hướng tới G và các ô kề đi được, rồi chọn bước theo số đếm "bước ngắn nhất" học từ 500 mê cung huấn luyện (seed 10000–10499, cỡ 4–6). Mê cung đánh giá bị loại khỏi tập huấn luyện. Chọn ngẫu nhiên có trọng số (+1 smoothing) nên lúc đúng lúc sai.
+
+Trước đó nhóm đã thử Qwen2.5-0.5B-Instruct (GGUF, llama.cpp): pass rate 0% không có ví dụ mẫu, 11% có 4 ví dụ mẫu. Nhưng 3/4 mẫu PASS là chép ví dụ mẫu, vì một mê cung đánh giá trùng hệt ví dụ trong prompt. Hướng này đã bỏ, code và dữ liệu vẫn còn ở commit `b0eedc3`.
+
+## Cách chạy (Python 3.12, chỉ dùng thư viện chuẩn)
 
 ```powershell
-python redteam_verifier.py                      # thử lừa verifier, không cần model
-python run_dataset.py audit dataset/qwen_fewshot   # chấm lại toàn bộ dataset từ output thô, kiểm hash
-python check_dataset.py                         # tìm trùng lặp / chép few-shot / near-miss
+python generate_dataset.py --output dataset_new   # sinh lại; mặc định seed 19, 12 mê cung 4–5, 4 lượt
+python check_dataset.py                           # chấm lại mọi dòng, đếm lại, so với summary.json
+python redteam_verifier.py                        # thử lừa verifier
 ```
 
-Sinh lại dữ liệu: `python prepare_model.py` tải llama.cpp `b12939` (CPU) và `Qwen2.5-0.5B-Instruct-GGUF` bản `q4_k_m`, có kiểm SHA256. Sau đó chạy `llama-server.exe -m .local\qwen2.5-0.5b-instruct-q4_k_m.gguf --port 8080` (đường dẫn exe được in ra ở cuối script). Cuối cùng chạy `python run_dataset.py run --out dataset/<tên> [--few-shot] [--sizes 2] [--mazes 40] [--temperature 0.3] [--seed 42]`.
+Sinh lại bằng tham số mặc định cho ra `passed.jsonl`, `rejected.jsonl` và `summary.json` **giống hệt từng byte** với [`dataset/`](dataset/) (đã chạy hai lần để kiểm).
 
-## Số liệu (đếm từ `dataset/*/attempts.jsonl`, chạy được `audit` để kiểm lại)
+## Số liệu ([`dataset/summary.json`](dataset/summary.json), đã đếm lại bằng `check_dataset.py`)
 
-| Lượt chạy | Cấu hình | Lượt gọi | PASS | Tỉ lệ pass | Lý do FAIL |
-|---|---|---|---|---|---|
-| `qwen_run` | 12 mê cung 2–5, 3 lượt mỗi mê cung, T=0.7, seed 1900 | 36 | 0 | 0% | invalid_format 30 · wall 3 · out_of_bounds 2 · wrong_destination 1 |
-| `qwen_easy` | 40 mê cung 2×2, 3 lượt mỗi mê cung, T=0.3, seed 42 | 120 | 0 | 0% | invalid_format 102 · out_of_bounds 10 · wall 7 · wrong_destination 1 |
-| `qwen_fewshot` | giống `qwen_run` + 4 ví dụ mẫu 2×2 | 36 | 4 | 11.1% | out_of_bounds 11 · invalid_format 9 · wall 8 · wrong_destination 4 |
+| Mê cung | Lượt | PASS | FAIL | Tỉ lệ pass | Mê cung có cả PASS lẫn FAIL | Lý do FAIL |
+|---|---|---|---|---|---|---|
+| 12 (cỡ 4 và 5, seed 19–30) | 48 (4 lượt/mê cung) | 23 | 25 | 47.9% | 7/12 | `not_shortest` 25 |
 
-Không lượt nào bị lỗi gọi model. Dataset cuối là [`dataset/qwen_fewshot/pass.jsonl`](dataset/qwen_fewshot/pass.jsonl), mỗi file `fail_samples.jsonl` giữ 5 mẫu FAIL kèm lý do.
-**Nhưng chỉ 1 mẫu thật sự dùng được** (xem phần Giới hạn): 3/4 mẫu PASS là cùng mê cung `S.`/`#G`, trùng hệt ví dụ đầu tiên trong prompt few-shot. Model chép lại `RD` chứ không giải. Chỉ mẫu `0009-00` (`..G/.S#/#..` → `UR`) là không chép. Trên 12 mê cung, chỉ 1 mê cung có cả PASS lẫn FAIL.
+- 23 lượt PASS chỉ gồm **11 cặp (mê cung, đáp án) khác nhau**, vì policy hay chọn lại cùng một đường. `generate_dataset.py` vẫn đếm đủ 23 để tính tỉ lệ pass, nhưng chỉ ghi mỗi cặp một lần vào `passed.jsonl`: `passed_exported` = 11, `duplicate_passes_dropped` = 12.
+- 9/12 mê cung có ít nhất một PASS. 3 mê cung (seed 20, 23, 28) không lần nào giải đúng.
+- 0 mê cung đánh giá trùng với mê cung huấn luyện.
 
 ## Thử lừa verifier ([`redteam_verifier.py`](redteam_verifier.py))
 
@@ -46,17 +51,16 @@ Thử 31 đáp án trên mê cung mẫu, 6 đường ngắn nhất khác nhau tr
 - **Mê cung hỏng** (thiếu `S`, có hai `G`, hàng lệch độ dài, ký tự lạ, không có đường đi): verifier báo `ValueError`, không chấm.
 - **Nhiều đường ngắn nhất**: cả 6 đường đều PASS, verifier không chỉ chấp nhận một đáp án cố định.
 
-Định dạng chặt có làm mất đáp án đúng không? `check_dataset.py` thử nới lỏng output (strip, viết hoa, chỉ giữ lại U/D/L/R) cho cả 192 lượt. **0 lượt FAIL chuyển thành PASS**, nên luật định dạng chặt không làm mất mẫu đúng nào.
-
 **Các lỗi tìm được khi rà soát (không nằm ở verifier):**
-1. *Ví dụ few-shot rò vào dữ liệu*: mê cung seed 1900 trùng ví dụ mẫu, nên 3 mẫu PASS là chép. **Chưa sửa** vì sửa thì phải chạy lại model. `pass.jsonl` để nguyên để giữ khớp hash. Cách sửa: bỏ các mê cung trùng ví dụ mẫu, hoặc đổi ví dụ mẫu sang mê cung không bao giờ được sinh ra.
-2. *`audit` hỏng sau khi clone*: git `core.autocrlf` đổi LF thành CRLF nên hash không khớp, cả 3 lượt chạy đều báo lỗi. **Đã sửa**: thêm `.gitattributes` (`dataset/** -text`), và `audit` giờ chấp nhận hash theo cả LF lẫn CRLF. Đã kiểm lại: cả 3 lượt chạy `AUDIT PASS`. Dòng `NOTE: run_dataset.py has changed` là do sửa đúng chỗ này. File `maze.py` không bị đổi.
+1. Ở bản Qwen: ví dụ few-shot rò vào dữ liệu, và `audit` hỏng sau khi clone vì CRLF/LF. Bản này đã bị thay, nên không còn ảnh hưởng.
+2. Ở bản của Dũng: 12/23 dòng trong `passed.jsonl` là đáp án trùng lặp. **Đã sửa**: `generate_dataset.py` giờ bỏ các dòng PASS trùng khi ghi file, và `summary.json` ghi rõ số dòng đã bỏ. `check_dataset.py` sẽ báo lỗi nếu còn dòng trùng. Sinh lại vẫn cho ra cùng các lượt như trước (`rejected.jsonl` không đổi).
 
 ## Giới hạn
 
-- Dataset quá nhỏ để huấn luyện: 4 dòng PASS, 2 cặp (mê cung, đáp án) khác nhau, 1 mẫu không chép. Đây là kết quả đo trung thực, không phải bộ dữ liệu dùng được.
-- Chưa đạt độ khó ở giữa: Qwen 0.5B gần như luôn sai, kể cả trên mê cung 2×2. Phần lớn lỗi là `invalid_format`, tức model in thêm ký tự `G`, `.`, `#`. Cần model lớn hơn hoặc gợi ý tốt hơn.
-- Chỉ dùng một model, 3 lượt mỗi mê cung, nhiệt độ cố định. `pass.jsonl` còn chứa dòng trùng lặp và dòng chép few-shot: con số đã lọc được báo bằng `check_dataset.py`, file không bị sửa.
-- Verifier chỉ chấm đường đi ngắn nhất trên lưới 4 hướng. Nó không đánh giá lời giải thích, và mê cung lớn nhất mới chỉ là 5×5.
+- Policy chỉ đi vào ô hợp lệ, nên dữ liệu thật **không bao giờ** có lỗi `invalid_format`, `wall` hay `out_of_bounds`. Các nhánh đó của verifier chỉ được kiểm bằng `redteam_verifier.py`. Lỗi `wrong_destination` chỉ xuất hiện ở mê cung lớn, khi policy dùng hết giới hạn 2·N² bước: thử với cỡ 8–9 thì có 30/65 lượt FAIL vì lý do này, còn cỡ 4–5 hiện tại thì không có lượt nào.
+- 3 mê cung (seed 20, 23, 28) cả 4 lượt đều FAIL. Đây không phải lỗi: task có độ khó ở giữa thì sẽ có mê cung model không giải được.
+- Dataset nhỏ: 11 đáp án PASS khác nhau, trên 9 mê cung cỡ 4–5. Các đáp án đều do policy dạng bảng sinh ra nên chất lượng chỉ tương đương BFS, không có lời giải thích hay suy luận.
+- Không có lời giải bằng ngôn ngữ tự nhiên. Muốn dùng để huấn luyện LLM thì phải tự đóng gói thành prompt và câu trả lời.
+- Verifier chỉ chấm đường đi ngắn nhất trên lưới 4 hướng.
 
 *Có dùng AI coding assistant (Claude Code) để viết bộ test thử lừa verifier, script rà soát và bản nháp README. Mọi số liệu đều được đếm lại bằng các lệnh ở trên.*

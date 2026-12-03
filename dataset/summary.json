@@ -1,0 +1,33 @@
+{
+  "model": "tabular_maze_policy_v1",
+  "training": {
+    "seed": 10000,
+    "mazes_generated": 500,
+    "mazes_used": 500,
+    "sizes": [
+      4,
+      5,
+      6
+    ],
+    "wall_density": 0.35
+  },
+  "seed": 19,
+  "sizes": [
+    4,
+    5
+  ],
+  "wall_density": 0.35,
+  "mazes_sampled": 12,
+  "distinct_mazes": 12,
+  "trials_per_maze": 4,
+  "sampled": 48,
+  "passed": 23,
+  "rejected": 25,
+  "pass_rate": 0.4791666666666667,
+  "passed_exported": 11,
+  "duplicate_passes_dropped": 12,
+  "mazes_with_both_verdicts": 7,
+  "rejection_reasons": {
+    "not_shortest": 25
+  }
+}
